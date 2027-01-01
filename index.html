@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tagesplan</title>
+<meta name="description" content="Ziele für Tag, Woche und Monat setzen und mit Uhrzeit einplanen.">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<style>
+/* ---------- Farben ---------- */
+:root{
+  color-scheme:light dark;
+  --bg:light-dark(#fff,#0d0c24); --ink:light-dark(#17153b,#f4f2ff); --soft:light-dark(#efedf7,#22204a);
+  --sun:#ffd60a; --night:light-dark(#25246b,#14143f);
+}
+/* Tageszeiten als Fläche (p) und als kleiner Block in Woche und Monat (c) */
+.p0{--b:light-dark(#ffcfc4,#4a2730)} .p1{--b:light-dark(#ffe68a,#4d4010)} .p2{--b:light-dark(#8fd9ff,#0f4560)}
+.p3{--b:light-dark(#ffbe5c,#5c3708)} .p4{--b:light-dark(#ff8566,#6b2418)} .p5{--b:var(--night)}
+.c0{background:#ffcfc4} .c1{background:#ffe68a} .c2{background:#8fd9ff} .c3{background:#ffbe5c} .c4{background:#ff8566} .c5{background:#a3a1ff}
+
+/* ---------- Grundlagen ---------- */
+*{box-sizing:border-box;min-width:0}
+html{height:100%}
+body{margin:0;min-height:100%;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:17px/1.4 ui-rounded,system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip}
+h1,h2,p,ul{margin:0;padding:0}
+ul{list-style:none}
+button,input,select{font:inherit;color:inherit}
+button{border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation}
+small{display:block;font-size:14px;font-weight:400;line-height:1.4;margin-top:2px}
+svg{fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid currentColor;outline-offset:-3px}
+header,.goals,section,footer{padding-inline:max(16px,(100% - 720px)/2)}
+.pill{min-height:44px;padding:0 16px;border-radius:22px;background:var(--soft);font-weight:600}
+
+/* ---------- Kopf ---------- */
+header{padding-top:14px}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);background:var(--soft);border-radius:24px;padding:4px}
+.tabs button{min-height:44px;border-radius:20px;font-weight:600}
+.tabs [aria-pressed=true]{background:var(--sun);color:#17153b;font-weight:800}
+.tabs small{display:inline;margin-left:5px}
+.top{display:flex;align-items:center;margin-top:16px}
+.top div{flex:1}
+.top button{width:44px;height:52px;display:grid;place-items:center}
+.top svg{width:24px}
+h1{font-size:clamp(28px,8.4vw,44px);font-weight:800;line-height:1.05;letter-spacing:-.02em}
+#week{display:grid;grid-template-columns:repeat(7,1fr);margin-top:12px}
+#week button{min-height:66px;display:grid;justify-items:center;align-content:center;gap:2px;font-size:14px}
+#week b{width:36px;height:36px;display:grid;place-items:center;border-radius:50%;font-size:19px;font-weight:600}
+#week .today b{box-shadow:inset 0 0 0 2px var(--ink)}
+#week [aria-pressed=true] b{background:var(--sun);color:#17153b;font-weight:800;box-shadow:none}
+#week i{width:6px;height:6px;border-radius:50%}
+#week .open i{background:var(--ink)}
+
+/* ---------- Ziele ---------- */
+.goals{padding-top:16px;padding-bottom:20px}
+.goals h2{font-size:17px;font-weight:600}
+li{display:flex;align-items:center}
+.goal{border-bottom:1.5px solid var(--soft)}
+.goal .text{flex:1;min-height:60px;padding:10px 0;text-align:left;font-size:22px;font-weight:700;line-height:1.2;overflow-wrap:anywhere}
+.goal .plan{width:44px;height:44px;display:grid;place-items:center}
+.goal .plan svg{width:25px;stroke-width:2.2}
+#addGoal{display:flex;gap:8px;margin-top:12px}
+#newGoal{flex:1;height:50px;padding:0 16px;border:0;border-radius:25px;background:var(--soft);font-size:17px}
+#newGoal::placeholder{color:inherit;opacity:.7}
+#addGoal button{width:50px;height:50px;border-radius:50%;background:var(--soft);display:grid;place-items:center}
+#addGoal svg{width:24px}
+#carry{margin-top:12px}
+
+/* Kreis zum Abhaken */
+li input{appearance:none;flex:none;width:44px;height:44px;margin:0;display:grid;place-items:center;cursor:pointer}
+li input::before{content:"";grid-area:1/1;width:30px;height:30px;border:2.5px solid var(--t,var(--ink));border-radius:50%}
+li input:checked::before{background:var(--t,var(--sun))}
+li input:checked::after{content:"";grid-area:1/1;width:8px;height:14px;border:solid var(--b,#17153b);border-width:0 3px 3px 0;transform:translateY(-2px) rotate(45deg)}
+.done .text{opacity:.65;text-decoration:line-through;text-decoration-thickness:2px}
+.done time{opacity:.65}
+.done small{display:none}
+
+/* ---------- Tag: Himmel von früh bis Nacht ---------- */
+main{flex:1;display:flex;flex-direction:column}
+section{flex:1 0 auto;display:flex;flex-direction:column;--t:light-dark(#17153b,#fff);background:var(--b);color:var(--t)}
+section.p5,.night{--t:#fff}
+section h2{font-size:17px;font-weight:600;display:flex}
+section h2:only-child{flex:1}
+section h2 button{flex:1;min-height:58px;display:flex;align-items:center;justify-content:space-between}
+section h2 svg{width:22px;margin-right:11px}
+section ul{padding-bottom:12px}
+.entry{flex:1;display:grid;grid-template-columns:84px 1fr;text-align:left;padding:9px 0;min-height:56px}
+.entry time{font-size:24px;font-weight:800;line-height:1.1}
+.entry .text{font-size:20px;font-weight:600;line-height:1.2;overflow-wrap:anywhere}
+.now{gap:10px;padding:4px 0;font-size:14px;font-weight:600}
+.now span{background:var(--t);color:var(--b);padding:2px 10px;border-radius:12px}
+.now::after{content:"";flex:1;height:2.5px;background:var(--t);border-radius:2px}
+
+/* ---------- Woche und Monat ---------- */
+.night{--b:var(--night);padding-top:14px}
+.line{display:grid;grid-template-columns:58px 1fr 56px;gap:10px;align-items:center;width:100%;min-height:54px;text-align:left}
+.line b{font-size:19px;white-space:nowrap}
+.line>small{text-align:right;margin:0}
+.track{position:relative;height:30px;border-radius:8px;background:#ffffff1f;overflow:hidden}
+.track i{position:absolute;top:0;bottom:0;min-width:5px;border-radius:5px;box-shadow:0 0 0 1px var(--b)}
+.hours{min-height:20px;font-size:14px}
+.hours i{font-style:normal}
+.hours span{display:grid;grid-template-columns:repeat(4,1fr)}
+.isToday b{color:var(--sun)}
+.month{display:grid;grid-template-columns:repeat(7,1fr);text-align:center}
+.month>span{font-size:14px;padding-bottom:4px}
+.month button{min-height:58px;display:grid;justify-items:center;align-content:center;gap:5px}
+.month b{font-size:19px;font-weight:600}
+.dots{display:flex;gap:3px;height:8px}
+.dots i{width:8px;height:8px;border-radius:50%}
+
+footer{background:var(--night);color:#fff;padding-top:24px;padding-bottom:100px;font-size:15px}
+footer button{min-height:44px;margin-right:20px;font-weight:600;text-decoration:underline;text-underline-offset:4px}
+
+/* ---------- Schwebend: Plus, Meldung, Formulare ---------- */
+#new{position:fixed;left:calc(50% - 32px);bottom:18px;width:64px;height:64px;border-radius:50%;background:var(--sun);color:#17153b;display:grid;place-items:center;box-shadow:0 4px 18px #0006}
+#new svg{width:32px;stroke-width:3}
+#toast{position:fixed;left:16px;right:16px;bottom:94px;max-width:440px;margin-inline:auto;display:flex;justify-content:space-between;align-items:center;min-height:52px;padding:4px 8px 4px 18px;border-radius:26px;background:#17153b;color:#fff;box-shadow:0 0 0 1.5px #fff5,0 6px 24px #0006}
+#toast button{min-height:44px;padding:0 12px;font-weight:800;color:var(--sun)}
+dialog{width:min(100% - 16px,520px);max-width:none;margin:8px auto auto;border:0;border-radius:24px;padding:8px 18px 18px;background:var(--bg);color:var(--ink);box-shadow:0 12px 50px #0008}
+dialog::backdrop{background:#0d0c24b3}
+@media(min-width:700px){dialog{margin:auto}}
+dialog form{display:grid;grid-template-columns:repeat(2,1fr);gap:14px 12px}
+.wide{grid-column:1/-1}
+.bar{display:flex;justify-content:space-between;align-items:center;min-height:52px}
+.bar button{min-height:44px;font-weight:600}
+.bar .save{background:var(--sun);color:#17153b;padding:0 20px;border-radius:22px;font-weight:800}
+dialog label{display:grid;gap:4px;font-size:15px;font-weight:600}
+dialog input,dialog select{appearance:none;width:100%;height:50px;padding:0 14px;border:0;border-radius:14px;background:var(--soft);font-size:18px;font-weight:400;text-align:left}
+.error{color:light-dark(#b3002d,#ff9db0);font-weight:600}
+.more{display:flex;flex-wrap:wrap;gap:8px}
+</style>
+</head>
+<body>
+
+<header>
+  <nav class="tabs" id="tabs" aria-label="Zeitraum"></nav>
+  <div class="top">
+    <div><h1 id="title"></h1><p id="subtitle"></p></div>
+    <button data-do="move" data-arg="-1" aria-label="Zurück"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button data-do="move" data-arg="1" aria-label="Weiter"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+  </div>
+  <nav id="week" aria-label="Woche"></nav>
+</header>
+
+<div class="goals">
+  <h2 id="goalsTitle"></h2>
+  <ul id="goals"></ul>
+  <form id="addGoal">
+    <input id="newGoal" placeholder="Neues Ziel" aria-label="Neues Ziel" maxlength="120" autocomplete="off" enterkeyhint="done">
+    <button aria-label="Ziel hinzufügen"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  </form>
+  <button id="carry" class="pill" data-do="carry" hidden></button>
+</div>
+
+<main id="plan"></main>
+
+<footer>
+  <p>Deine Ziele liegen nur in diesem Browser.</p>
+  <button data-do="exportData">Sicherung speichern</button>
+  <button data-do="importData">Sicherung laden</button>
+  <input id="file" type="file" accept=".json,application/json" hidden>
+</footer>
+
+<button id="new" data-do="newTask" aria-label="Neue Aktivität"><svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg></button>
+<div id="toast" role="status" hidden><span></span><button>Rückgängig</button></div>
+
+<dialog id="taskDialog" aria-label="Aktivität">
+  <form id="taskForm" novalidate autocomplete="off">
+    <div class="bar wide"><button type="button" data-do="close">Abbrechen</button><button class="save">Speichern</button></div>
+    <label class="wide">Aktivität<input id="text" placeholder="Was hast du vor?" maxlength="120" enterkeyhint="done"></label>
+    <label>Von<input id="von" type="time"></label>
+    <label>Bis<input id="bis" type="time"></label>
+    <label><span id="dateLabel"></span><input id="date" type="date"></label>
+    <label>Wiederholen<select id="rep"><option value="">Nie</option><option value="daily">Täglich</option><option value="workdays">Mo bis Fr</option><option value="weekly">Wöchentlich</option></select></label>
+    <label class="wide">Gehört zum Ziel<select id="goal"></select></label>
+    <p id="taskError" class="error wide" role="alert"></p>
+    <div id="taskMore" class="more wide">
+      <button type="button" class="pill" id="postpone" data-do="postponeTask">Auf den nächsten Tag</button>
+      <button type="button" class="pill" id="skip" data-do="skipTask">Nur an diesem Tag entfernen</button>
+      <button type="button" class="pill" id="remove" data-do="removeTask"></button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="goalDialog" aria-label="Ziel">
+  <form id="goalForm" autocomplete="off">
+    <div class="bar wide"><button type="button" data-do="close">Abbrechen</button><button class="save">Speichern</button></div>
+    <label class="wide">Ziel<input id="goalText" required maxlength="120" enterkeyhint="done"></label>
+    <label class="wide">Zeitraum<select id="goalScope"><option value="day">Tag</option><option value="week">Woche</option><option value="month">Monat</option></select></label>
+    <div class="more wide">
+      <button type="button" class="pill" id="postponeGoal" data-do="postponeGoal"></button>
+      <button type="button" class="pill" data-do="removeGoal">Löschen</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+// ==================== Hilfen ====================
+// Datum ist immer "2026-12-31", Uhrzeit "09:30". Gerechnet wird in Minuten seit Mitternacht.
+const $ = id => document.getElementById(id);
+const esc = text => text.replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
+const pad = n => String(n).padStart(2, '0');
+
+const toDate = s => new Date(s + 'T12:00');
+const iso = d => d.toLocaleDateString('sv');
+const today = () => iso(new Date());
+const addDays = (s, n) => { const d = toDate(s); d.setDate(d.getDate() + n); return iso(d); };
+const weekday = s => (toDate(s).getDay() + 6) % 7;              // Montag = 0
+const format = (s, options) => toDate(s).toLocaleDateString('de-DE', options);
+
+const toMin = t => t.slice(0, 2) * 60 + +t.slice(3);
+const toTime = m => `${pad(m / 60 | 0)}:${pad(m % 60)}`;
+const nowMin = () => new Date().getHours() * 60 + new Date().getMinutes();
+
+function weekNumber(s) {                                        // KW = die Woche, in der der Donnerstag liegt
+  const thursday = addDays(s, 3 - weekday(s));
+  const dayOfYear = Math.round((toDate(thursday) - toDate(thursday.slice(0, 4) + '-01-01')) / 864e5) + 1;
+  return Math.ceil(dayOfYear / 7);
+}
+
+// ==================== Zeiträume ====================
+const SCOPES = {
+  day:   { name: 'Tag',   near: ['Gestern', 'Heute', 'Morgen'],                     from: 'gestern' },
+  week:  { name: 'Woche', near: ['Letzte Woche', 'Diese Woche', 'Nächste Woche'],   from: 'letzter Woche' },
+  month: { name: 'Monat', near: ['Letzter Monat', 'Dieser Monat', 'Nächster Monat'], from: 'letztem Monat' },
+};
+const NEXT = { day: 'Auf den nächsten Tag', week: 'Auf die nächste Woche', month: 'Auf den nächsten Monat' };
+const REPEAT = { daily: 'täglich', workdays: 'Mo bis Fr', weekly: 'wöchentlich' };
+const PHASES = [                                                // start = Vorschlag beim Antippen
+  { name: 'Früh',       from: 0,    start: 420 },
+  { name: 'Vormittag',  from: 540,  start: 540 },
+  { name: 'Mittag',     from: 720,  start: 720 },
+  { name: 'Nachmittag', from: 840,  start: 840 },
+  { name: 'Abend',      from: 1080, start: 1080 },
+  { name: 'Nacht',      from: 1320, start: 1320 },
+];
+const phaseOf = m => PHASES.filter(p => p.from <= m).length - 1;
+
+// Erster Tag des Zeitraums, in dem d liegt
+const startOf = (scope, d) => ({ day: d, week: addDays(d, -weekday(d)), month: d.slice(0, 8) + '01' })[scope];
+
+function shift(scope, start, n) {
+  if (scope !== 'month') return addDays(start, scope === 'week' ? 7 * n : n);
+  const d = toDate(start);
+  d.setMonth(d.getMonth() + n);
+  return iso(d);
+}
+function daysOf(scope, start) {
+  const days = [], end = shift(scope, start, 1);
+  for (let d = start; d < end; d = addDays(d, 1)) days.push(d);
+  return days;
+}
+
+// ==================== Daten ====================
+// goals: { id, text, scope, start, done }
+// tasks: { id, text, date, von, bis, rep, goal, done: {Datum: true}, skip: {Datum: true} }
+function load() {
+  try { return JSON.parse(localStorage.tagesplan); } catch { return { goals: [], tasks: [] }; }
+}
+let data = load();
+let view = 'day';
+let day = today();
+
+function change(edit, message) {
+  const before = JSON.stringify(data);
+  edit();
+  save();
+  if (message) toast(message, () => { data = JSON.parse(before); save(); });
+}
+function save() {
+  render();
+  try { localStorage.tagesplan = JSON.stringify(data); } catch { toast('Dieser Browser speichert hier nichts.'); }
+}
+
+const goalsOf = (scope, d) => data.goals.filter(g => g.scope === scope && g.start === startOf(scope, d));
+const findGoal = id => data.goals.find(g => g.id === id);
+const findTask = id => data.tasks.find(t => t.id === id);
+
+function happensOn(task, d) {
+  if (!task.rep) return task.date === d;
+  if (d < task.date || task.skip[d]) return false;
+  if (task.rep === 'workdays') return weekday(d) < 5;
+  if (task.rep === 'weekly') return weekday(d) === weekday(task.date);
+  return true;
+}
+const tasksOn = d => data.tasks.filter(t => happensOn(t, d)).sort((a, b) => a.von.localeCompare(b.von));
+
+// Alle Aktivitäten eines Ziels in seinem Zeitraum als Liste aus true/false (erledigt)
+const progressOf = goal => daysOf(goal.scope, goal.start)
+  .flatMap(d => tasksOn(d).filter(t => t.goal === goal.id).map(t => !!t.done[d]));
+
+// Was im vorigen Zeitraum offen blieb (nur im aktuellen Zeitraum angeboten)
+function leftovers() {
+  const now = startOf(view, today());
+  if (startOf(view, day) !== now) return [];
+  const last = shift(view, now, -1);
+  const tasks = view === 'day' ? tasksOn(last).filter(t => !t.rep && !t.done[last]) : [];
+  return [...goalsOf(view, last).filter(g => !g.done), ...tasks];
+}
+
+// ==================== Anzeige ====================
+const PLUS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+const CLOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>';
+const doneCount = list => `${list.filter(Boolean).length} von ${list.length}`;
+
+function render() {
+  const focus = document.activeElement?.id;
+  renderHeader();
+  renderGoals();
+  $('plan').innerHTML = { day: dayPlan, week: weekPlan, month: monthPlan }[view]();
+  $('new').hidden = view !== 'day';
+  if (focus && document.activeElement.id !== focus) $(focus)?.focus({ preventScroll: true });
+}
+
+function renderHeader() {
+  $('tabs').innerHTML = Object.entries(SCOPES).map(([scope, { name }]) => {
+    const goals = goalsOf(scope, day);
+    const count = goals.length ? `<small>${goals.filter(g => g.done).length}/${goals.length}</small>` : '';
+    return `<button id="tab-${scope}" data-do="show" data-arg="${scope}" aria-pressed="${scope === view}">${name}${count}</button>`;
+  }).join('');
+
+  const start = startOf(view, day);
+  const label = {
+    day:   () => [format(day, { weekday: 'long' }), format(day, { day: 'numeric', month: 'long' })],
+    week:  () => [`KW ${weekNumber(start)}`, [start, addDays(start, 6)].map(d => format(d, { day: 'numeric', month: 'short' })).join(' bis ')],
+    month: () => [format(start, { month: 'long' }), start.slice(0, 4)],
+  }[view]();
+  const near = SCOPES[view].near[[-1, 0, 1].findIndex(n => shift(view, startOf(view, today()), n) === start)];
+  $('title').textContent = near ?? label[0];
+  $('subtitle').textContent = near ? label.join(view === 'month' ? ' ' : ', ') : label[1];
+
+  $('week').hidden = view !== 'day';
+  $('week').innerHTML = daysOf('week', startOf('week', day)).map(d => {
+    const open = tasksOn(d).filter(t => !t.done[d]).length;
+    return `<button id="d-${d}" data-do="openDay" data-arg="${d}" aria-pressed="${d === day}" class="${d === today() ? 'today' : ''} ${open ? 'open' : ''}"
+      aria-label="${format(d, { weekday: 'long', day: 'numeric', month: 'long' })}, ${open} offen">${format(d, { weekday: 'short' })}<b>${+d.slice(8)}</b><i></i></button>`;
+  }).join('');
+}
+
+function renderGoals() {
+  const goals = goalsOf(view, day);
+  $('goalsTitle').textContent = { day: 'Tagesziele', week: 'Wochenziele', month: 'Monatsziele' }[view];
+  $('goals').innerHTML = goals.map(g => {
+    const progress = progressOf(g);
+    return `<li class="goal ${g.done ? 'done' : ''}">
+      <button class="text" id="g-${g.id}" data-do="editGoal" data-arg="${g.id}">${esc(g.text)}${progress.length ? `<small>${doneCount(progress)} erledigt</small>` : ''}</button>
+      ${g.done ? '' : `<button class="plan" id="p-${g.id}" data-do="planGoal" data-arg="${g.id}" aria-label="Zeit einplanen für ${esc(g.text)}">${CLOCK}</button>`}
+      <input type="checkbox" id="c-${g.id}" data-do="toggleGoal" data-arg="${g.id}" aria-label="${esc(g.text)} erreicht" ${g.done ? 'checked' : ''}>
+    </li>`;
+  }).join('');
+  const open = leftovers().length;
+  $('carry').hidden = !open;
+  $('carry').textContent = `${open} offen von ${SCOPES[view].from}: übernehmen`;
+}
+
+function dayPlan() {
+  const rows = PHASES.map(() => []);
+  const now = day === today() ? nowMin() : null;
+  const tasks = tasksOn(day);
+  tasks.forEach((t, i) => {
+    const overlaps = tasks.slice(0, i).some(other => other.bis > t.von);
+    rows[phaseOf(toMin(t.von))].push({ von: toMin(t.von), html: taskRow(t, now, overlaps) });
+  });
+  if (now !== null) {
+    const row = rows[phaseOf(now)];
+    const position = row.filter(r => r.von <= now).length;
+    row.splice(position, 0, { html: `<li class="now"><span>Jetzt ${toTime(now)}</span></li>` });
+  }
+  return PHASES.map((p, i) => `<section class="p${i}">
+    <h2><button id="a${i}" data-do="newTask" data-arg="${i}" aria-label="${p.name}: Aktivität eintragen">${p.name}${PLUS}</button></h2>
+    ${rows[i].length ? `<ul>${rows[i].map(r => r.html).join('')}</ul>` : ''}
+  </section>`).join('');
+}
+
+function taskRow(t, now, overlaps) {
+  const done = t.done[day];
+  const running = now !== null && toMin(t.von) <= now && now < toMin(t.bis);
+  const goal = findGoal(t.goal);
+  const info = [running && `läuft bis ${t.bis}`, overlaps && 'überschneidet sich', REPEAT[t.rep], goal && `Ziel: ${esc(goal.text)}`];
+  return `<li class="${done ? 'done' : ''}">
+    <button class="entry" id="e-${t.id}" data-do="editTask" data-arg="${t.id}">
+      <time>${t.von}<small>bis ${t.bis}</small></time>
+      <span class="text">${esc(t.text)}<small>${info.filter(Boolean).join(' · ')}</small></span>
+    </button>
+    <input type="checkbox" id="c-${t.id}" data-do="toggleTask" data-arg="${t.id}" aria-label="${esc(t.text)} erledigt" ${done ? 'checked' : ''}>
+  </li>`;
+}
+
+// Eine Zeile pro Tag, die Blöcke liegen maßstäblich auf 0 bis 24 Uhr
+function weekPlan() {
+  const lines = daysOf('week', startOf('week', day)).map(d => {
+    const tasks = tasksOn(d);
+    const blocks = tasks.map(t => `<i class="c${phaseOf(toMin(t.von))}" style="left:${toMin(t.von) / 14.4}%;width:${(toMin(t.bis) - toMin(t.von)) / 14.4}%"></i>`).join('');
+    return `<button class="line ${d === today() ? 'isToday' : ''}" id="l-${d}" data-do="openDay" data-arg="${d}" aria-label="${format(d, { weekday: 'long', day: 'numeric', month: 'long' })} öffnen">
+      <b>${format(d, { weekday: 'short' })} ${+d.slice(8)}</b><span class="track">${blocks}</span>
+      <small>${tasks.length ? doneCount(tasks.map(t => t.done[d])) : 'frei'}</small></button>`;
+  }).join('');
+  return `<section class="night"><div class="line hours"><b></b><span><i>0</i><i>6</i><i>12</i><i>18 Uhr</i></span></div>${lines}</section>`;
+}
+
+function monthPlan() {
+  const start = startOf('month', day);
+  const names = daysOf('week', startOf('week', day)).map(d => `<span>${format(d, { weekday: 'short' })}</span>`).join('');
+  const cells = daysOf('month', start).map((d, i) => {
+    const phases = [...new Set(tasksOn(d).map(t => phaseOf(toMin(t.von))))];
+    return `<button class="${d === today() ? 'isToday' : ''}" id="m-${d}" data-do="openDay" data-arg="${d}" ${i ? '' : `style="grid-column-start:${weekday(d) + 1}"`}
+      aria-label="${format(d, { weekday: 'long', day: 'numeric', month: 'long' })} öffnen"><b>${i + 1}</b><span class="dots">${phases.map(p => `<i class="c${p}"></i>`).join('')}</span></button>`;
+  }).join('');
+  return `<section class="night"><div class="month">${names}${cells}</div></section>`;
+}
+
+let toastTimer;
+function toast(text, undo) {
+  const [label, button] = $('toast').children;
+  label.textContent = text;
+  button.hidden = !undo;
+  button.onclick = () => { $('toast').hidden = true; undo(); };
+  $('toast').hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $('toast').hidden = true, 6000);
+}
+
+// ==================== Formular Aktivität ====================
+let editing;                                                    // Aktivität oder Ziel im offenen Formular
+
+// Nächste freie halbe Stunde ab start, heute frühestens jetzt
+function suggest(d, start) {
+  if (d === today()) start = Math.max(start, Math.ceil(nowMin() / 15) * 15);
+  for (const t of tasksOn(d)) if (toMin(t.von) <= start && start < toMin(t.bis)) start = toMin(t.bis);
+  start = Math.min(start, 1410);
+  return { von: toTime(start), bis: toTime(Math.min(start + 30, 1439)) };
+}
+
+function openTask(task) {
+  editing = task;
+  for (const field of ['text', 'von', 'bis', 'date', 'rep']) $(field).value = task[field];
+  fillGoals(task.goal);
+  $('taskError').textContent = '';
+  $('taskMore').hidden = !task.id;
+  $('postpone').hidden = !!task.rep;
+  $('skip').hidden = !task.rep;
+  $('remove').textContent = task.rep ? 'Alle Wiederholungen löschen' : 'Löschen';
+  labelDate();
+  $('taskDialog').showModal();
+  if (!task.id) $('text').focus();
+}
+
+// Zur Auswahl stehen die offenen Ziele des Tages, seiner Woche und seines Monats
+function fillGoals(selected) {
+  const goals = Object.keys(SCOPES).flatMap(scope => goalsOf(scope, $('date').value)).filter(g => !g.done || g.id === selected);
+  const current = findGoal(selected);
+  if (current && !goals.includes(current)) goals.push(current);
+  $('goal').innerHTML = '<option value="">Kein Ziel</option>' + goals.map(g => `<option value="${g.id}">${SCOPES[g.scope].name}: ${esc(g.text)}</option>`).join('');
+  $('goal').value = current ? selected : '';
+}
+const labelDate = () => $('dateLabel').textContent = $('rep').value ? 'Ab' : 'Datum';
+
+$('rep').onchange = labelDate;
+$('date').onchange = () => $('date').value && fillGoals($('goal').value);
+
+let duration;                                                   // Ende wandert mit dem Start mit
+$('von').onfocus = () => duration = toMin($('bis').value) - toMin($('von').value);
+$('von').onchange = () => { if ($('von').value && duration > 0) $('bis').value = toTime(Math.min(toMin($('von').value) + duration, 1439)); };
+
+$('taskForm').onsubmit = e => {
+  e.preventDefault();
+  const task = { ...editing };
+  for (const field of ['text', 'von', 'bis', 'date', 'rep', 'goal']) task[field] = $(field).value.trim();
+  const error = !task.text ? 'Gib der Aktivität einen Namen.'
+    : !task.von || !task.bis || !task.date ? 'Es fehlt noch Datum, Start oder Ende.'
+    : task.bis <= task.von ? 'Das Ende muss nach dem Start liegen.' : '';
+  $('taskError').textContent = error;
+  if (error) return;
+  $('taskDialog').close();
+  if (!task.rep && task.date !== day) day = task.date;
+  view = 'day';
+  change(() => {
+    if (task.id) Object.assign(findTask(task.id), task);
+    else data.tasks.push({ ...task, id: crypto.randomUUID(), done: {}, skip: {} });
+  });
+};
+
+// ==================== Ziele ====================
+$('addGoal').onsubmit = e => {
+  e.preventDefault();
+  const text = $('newGoal').value.trim();
+  if (!text) return;
+  $('newGoal').value = '';
+  change(() => data.goals.push({ id: crypto.randomUUID(), text, scope: view, start: startOf(view, day), done: false }));
+};
+
+$('goalForm').onsubmit = e => {
+  e.preventDefault();
+  const scope = $('goalScope').value;
+  $('goalDialog').close();
+  change(() => Object.assign(findGoal(editing.id), { text: $('goalText').value.trim(), scope, start: startOf(scope, scope === editing.scope ? editing.start : day) }));
+};
+
+// ==================== Bedienung ====================
+// Jeder Knopf nennt in data-do seine Aktion und in data-arg den Wert dazu
+const ACTIONS = {
+  show(scope) { view = scope; render(); },
+  openDay(d) { view = 'day'; day = d; render(); scrollTo(0, 0); },
+  move(n) {
+    const start = shift(view, startOf(view, day), +n);
+    day = start === startOf(view, today()) ? today() : start;
+    render();
+  },
+  close() { document.querySelector('dialog[open]').close(); },
+
+  editGoal(id) {
+    editing = findGoal(id);
+    $('goalText').value = editing.text;
+    $('goalScope').value = editing.scope;
+    $('postponeGoal').textContent = NEXT[editing.scope];
+    $('goalDialog').showModal();
+  },
+  planGoal(id) {
+    const goal = findGoal(id);
+    const date = startOf(goal.scope, today()) === goal.start ? today() : goal.start;
+    openTask({ text: goal.text, date, rep: '', goal: id, ...suggest(date, 540) });
+  },
+  toggleGoal(id) { change(() => findGoal(id).done = !findGoal(id).done); },
+  postponeGoal() { ACTIONS.close(); change(() => { const g = findGoal(editing.id); g.start = shift(g.scope, g.start, 1); }, 'Ziel verschoben'); },
+  removeGoal() { ACTIONS.close(); change(() => data.goals = data.goals.filter(g => g.id !== editing.id), 'Ziel gelöscht'); },
+  carry() {
+    change(() => leftovers().forEach(x => x.scope ? x.start = startOf(view, today()) : x.date = today()), 'Übernommen');
+  },
+
+  newTask(phase) { openTask({ text: '', date: day, rep: '', goal: '', ...suggestIn(phase) }); },
+  editTask(id) { openTask(findTask(id)); },
+  toggleTask(id) { change(() => { const { done } = findTask(id); if (done[day]) delete done[day]; else done[day] = true; }); },
+  postponeTask() { ACTIONS.close(); change(() => { const t = findTask(editing.id); t.date = addDays(t.date, 1); }, 'Um einen Tag verschoben'); },
+  skipTask() { ACTIONS.close(); change(() => findTask(editing.id).skip[day] = true, 'Für diesen Tag entfernt'); },
+  removeTask() { ACTIONS.close(); change(() => data.tasks = data.tasks.filter(t => t.id !== editing.id), 'Aktivität gelöscht'); },
+
+  exportData() {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+    link.download = `tagesplan-${today()}.json`;
+    link.click();
+  },
+  importData() { $('file').click(); },
+};
+// Eine schon vergangene Tageszeit behält ihren eigenen Startwert, sonst gilt "frühestens jetzt"
+function suggestIn(phase) {
+  if (phase === undefined) return suggest(day, 540);
+  const past = day === today() && +phase < phaseOf(nowMin());
+  const start = PHASES[phase].start;
+  return past ? { von: toTime(start), bis: toTime(start + 30) } : suggest(day, start);
+}
+
+document.onclick = e => {
+  const button = e.target.closest('[data-do]');
+  if (button) ACTIONS[button.dataset.do](button.dataset.arg);
+  else if (e.target.matches('dialog')) e.target.close();         // Tippen neben das Formular
+};
+
+$('file').onchange = async () => {
+  try {
+    const { goals, tasks } = JSON.parse(await $('file').files[0].text());
+    if (!goals || !tasks) throw 0;
+    change(() => data = { goals, tasks }, 'Sicherung geladen');
+  } catch { toast('Das ist keine Tagesplan-Sicherung.'); }
+  $('file').value = '';
+};
+
+// Wischen blättert
+let touch;
+$('plan').addEventListener('touchstart', e => touch = e.touches[0], { passive: true });
+$('plan').addEventListener('touchend', e => {
+  const dx = e.changedTouches[0].clientX - touch.clientX, dy = e.changedTouches[0].clientY - touch.clientY;
+  if (Math.abs(dx) > 70 && Math.abs(dy) < 40) ACTIONS.move(dx < 0 ? 1 : -1);
+}, { passive: true });
+
+// ==================== Start ====================
+// Hält "Jetzt" aktuell und springt nach Mitternacht auf den neuen Tag
+let lastToday = today();
+function tick() {
+  if (day === lastToday) day = today();
+  lastToday = today();
+  render();
+}
+setInterval(tick, 30000);
+document.onvisibilitychange = tick;
+window.onstorage = () => { data = load(); render(); };           // zweiter offener Tab
+
+render();
+if (location.hostname.endsWith('github.io')) navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
